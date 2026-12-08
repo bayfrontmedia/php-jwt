@@ -1,4 +1,4 @@
-<?php
+<?php /** @noinspection PhpPluralMixedCanBeReplacedWithArrayInspection */
 
 namespace Bayfront\JWT;
 
@@ -6,6 +6,12 @@ use Exception;
 
 class Jwt
 {
+
+    /**
+     * Seconds of leeway allowed when validating the "iat" and "nbf" claims
+     * to account for time drift.
+     */
+    protected const LEEWAY = 10;
 
     protected string $secret;
 
@@ -20,10 +26,8 @@ class Jwt
      * (Future versions of this library may support additional algorithms)
      *
      * @param string $data
-     *
      * @return string
      */
-
     protected function _sign(string $data): string
     {
         return hash_hmac('sha256', $data, $this->secret, true);
@@ -33,41 +37,51 @@ class Jwt
      * Base64Url encode a string.
      *
      * @param string $string
-     *
      * @return string
      */
-
     protected function _base64UrlEncode(string $string): string
     {
-        return str_replace(['+', '/', '='], ['-', '_', ''], base64_encode($string));
+        return rtrim(strtr(base64_encode($string), '+/', '-_'), '=');
     }
 
     /**
      * Base64Url decode a string.
      *
      * @param string $string
-     *
      * @return string
      */
-
     protected function _base64UrlDecode(string $string): string
     {
-        return base64_decode(str_replace(['-', '_', ''], ['+', '/', '='], $string));
+        return (string)base64_decode(strtr($string, '-_', '+/'));
+    }
+
+    /**
+     * JSON encode an array.
+     *
+     * Invalid UTF-8 characters are substituted. If the array still cannot be encoded,
+     * an empty string is returned.
+     *
+     * @param array<mixed> $array
+     * @return string
+     */
+    private function jsonEncode(array $array): string
+    {
+        $json = json_encode($array, JSON_INVALID_UTF8_SUBSTITUTE);
+        return $json === false ? '' : $json;
     }
 
     /**
      * Create a cryptographically secure secret of random bytes.
      *
+     * The returned secret is hex-encoded, so it is twice as long as $characters.
+     *
      * NOTE: Secrets are meant to be stored, as the same secret used to
      * encode a JWT must be used to validate/decode it.
      *
-     * @param int $characters (Number of characters)
-     *
+     * @param int<1, max> $characters (Number of random bytes, must be greater than 0)
      * @return string
-     *
      * @throws Exception
      */
-
     public static function createSecret(int $characters = 32): string
     {
         return bin2hex(random_bytes($characters));
@@ -79,6 +93,9 @@ class Jwt
      * ############################################################
      */
 
+    /**
+     * @var array<string, mixed>
+     */
     protected array $header = [
         'typ' => 'JWT',
         'alg' => 'HS256'
@@ -87,9 +104,8 @@ class Jwt
     /**
      * Returns current header array.
      *
-     * @return array
+     * @return array<string, mixed>
      */
-
     public function getHeader(): array
     {
         return $this->header;
@@ -98,41 +114,25 @@ class Jwt
     /**
      * Set custom value(s) to the current header array.
      *
-     * @param array $header (Key / value pairs to set to the header array)
-     *
+     * @param array<string, mixed> $header (Key / value pairs to set to the header array)
      * @return self
      */
-
     public function setHeader(array $header): self
     {
-
-        foreach ($header as $k => $v) {
-
-            $this->header[$k] = $v;
-
-        }
-
+        $this->header = array_replace($this->header, $header);
         return $this;
-
     }
 
     /**
      * Remove header key, if existing.
      *
      * @param string $key
-     *
      * @return self
      */
-
     public function removeHeader(string $key): self
     {
-
-        if (isset($this->header[$key])) {
-            unset($this->header[$key]);
-        }
-
+        unset($this->header[$key]);
         return $this;
-
     }
 
     /*
@@ -141,14 +141,16 @@ class Jwt
      * ############################################################
      */
 
+    /**
+     * @var array<string, mixed>
+     */
     protected array $payload = [];
 
     /**
      * Returns current payload array.
      *
-     * @return array
+     * @return array<string, mixed>
      */
-
     public function getPayload(): array
     {
         return $this->payload;
@@ -157,51 +159,44 @@ class Jwt
     /**
      * Set custom value(s) to the current payload array.
      *
-     * @param array $payload (Key / value pairs to set to the payload array)
-     *
+     * @param array<string, mixed> $payload (Key / value pairs to set to the payload array)
      * @return self
      */
-
     public function setPayload(array $payload): self
     {
-
-        foreach ($payload as $k => $v) {
-
-            $this->payload[$k] = $v;
-
-        }
-
+        $this->payload = array_replace($this->payload, $payload);
         return $this;
-
     }
 
     /**
      * Remove payload key, if existing.
      *
      * @param string $key
+     * @return self
+     */
+    public function removePayload(string $key): self
+    {
+        unset($this->payload[$key]);
+        return $this;
+    }
+
+    /**
+     * Remove all keys from the current payload array.
      *
      * @return self
      */
-
-    public function removePayload(string $key): self
+    public function clearPayload(): self
     {
-
-        if (isset($this->payload[$key])) {
-            unset($this->payload[$key]);
-        }
-
+        $this->payload = [];
         return $this;
-
     }
 
     /**
      * Set audience.
      *
      * @param string $aud
-     *
      * @return self
      */
-
     public function aud(string $aud): self
     {
         $this->payload['aud'] = $aud;
@@ -213,10 +208,8 @@ class Jwt
      * Set expiration time.
      *
      * @param int $exp
-     *
      * @return self
      */
-
     public function exp(int $exp): self
     {
         $this->payload['exp'] = $exp;
@@ -228,10 +221,8 @@ class Jwt
      * Set issued at time.
      *
      * @param int $iat
-     *
      * @return self
      */
-
     public function iat(int $iat): self
     {
         $this->payload['iat'] = $iat;
@@ -243,10 +234,8 @@ class Jwt
      * Set issuer.
      *
      * @param string $iss
-     *
      * @return self
      */
-
     public function iss(string $iss): self
     {
         $this->payload['iss'] = $iss;
@@ -258,10 +247,8 @@ class Jwt
      * Set JWT ID.
      *
      * @param string $jti
-     *
      * @return self
      */
-
     public function jti(string $jti): self
     {
         $this->payload['jti'] = $jti;
@@ -273,10 +260,8 @@ class Jwt
      * Set not before time.
      *
      * @param int $nbf
-     *
      * @return self
      */
-
     public function nbf(int $nbf): self
     {
         $this->payload['nbf'] = $nbf;
@@ -288,10 +273,8 @@ class Jwt
      * Set subject.
      *
      * @param string $sub
-     *
      * @return self
      */
-
     public function sub(string $sub): self
     {
         $this->payload['sub'] = $sub;
@@ -308,11 +291,9 @@ class Jwt
     /**
      * Encode and return a signed JWT.
      *
-     * @param array $payload
-     *
+     * @param array<string, mixed> $payload
      * @return string
      */
-
     public function encode(array $payload = []): string
     {
 
@@ -320,13 +301,9 @@ class Jwt
             $this->setPayload($payload);
         }
 
-        // Set header and payload
+        $header = $this->_base64UrlEncode($this->jsonEncode($this->header));
 
-        $header = $this->_base64UrlEncode(json_encode($this->header));
-
-        $payload = $this->_base64UrlEncode(json_encode($this->payload));
-
-        // Create encoded signature hash
+        $payload = $this->_base64UrlEncode($this->jsonEncode($this->payload));
 
         $signature = $this->_base64UrlEncode($this->_sign($header . '.' . $payload));
 
@@ -335,8 +312,8 @@ class Jwt
     }
 
     /**
-     * Removes "Bearer " from beginning of the string in case the entire
-     * Authorization header was used, and ensure the JWT is composed of
+     * Removes "Bearer " (case-insensitive) and surrounding whitespace from the string
+     * in case the entire Authorization header was used, and ensure the JWT is composed of
      * 3 elements separated by "."
      *
      * Returns array of JWT elements.
@@ -347,22 +324,14 @@ class Jwt
      *
      * @param string $jwt
      *
-     * @return array
-     *
+     * @return array{header: string, payload: string, signature: string}
      * @throws TokenException
      */
-
     protected function _tokenToArray(string $jwt): array
     {
 
-        /*
-         * Remove "Bearer " from beginning of string in case
-         * the entire Authorization header was used.
-         */
-
-        $jwt = explode('.', str_replace('Bearer ', '', $jwt));
-
-        // Validate structure
+        $jwt = trim($jwt);
+        $jwt = explode('.', preg_replace('/^Bearer\s+/i', '', $jwt) ?? $jwt);
 
         if (count($jwt) !== 3) {
             throw new TokenException('Invalid structure');
@@ -377,6 +346,72 @@ class Jwt
     }
 
     /**
+     * Throw exception if the signature of the token elements is invalid.
+     *
+     * @param array{header: string, payload: string, signature: string} $elements
+     *
+     * @return void
+     * @throws TokenException
+     */
+    private function checkSignature(array $elements): void
+    {
+
+        $expected = $this->_base64UrlEncode($this->_sign($elements['header'] . '.' . $elements['payload']));
+
+        if (!hash_equals($expected, $elements['signature'])) {
+            throw new TokenException('Invalid signature');
+        }
+
+    }
+
+    /**
+     * Returns value as a NumericDate if it is an int, float or numeric string, or null if not.
+     *
+     * @param mixed $value
+     * @return float|null
+     */
+    private function numericDate(mixed $value): ?float
+    {
+
+        if (is_int($value) || is_float($value) || (is_string($value) && is_numeric($value))) {
+            return (float)$value;
+        }
+
+        return null;
+
+    }
+
+    /**
+     * Throw exception if the "iat", "nbf" or "exp" claims exist and are invalid.
+     *
+     * @param mixed $payload (Decoded payload)
+     * @return void
+     * @throws TokenException
+     */
+    private function checkClaims(mixed $payload): void
+    {
+
+        if (!is_array($payload)) {
+            return;
+        }
+
+        $now = time();
+
+        if (isset($payload['iat']) && (null === ($value = $this->numericDate($payload['iat'])) || $value > $now + static::LEEWAY)) {
+            throw new TokenException('Invalid iat claim');
+        }
+
+        if (isset($payload['nbf']) && (null === ($value = $this->numericDate($payload['nbf'])) || $value > $now + static::LEEWAY)) {
+            throw new TokenException('Invalid nbf claim');
+        }
+
+        if (isset($payload['exp']) && (null === ($value = $this->numericDate($payload['exp'])) || $value <= $now)) {
+            throw new TokenException('Invalid exp claim');
+        }
+
+    }
+
+    /**
      * Decode a JWT.
      *
      * This method validates the token structure as three segments separated by dots.
@@ -387,29 +422,28 @@ class Jwt
      *
      * @param string $jwt (The JWT itself or the entire `Authorization` header can be used)
      * @param bool $validate (Validate signature and claims)
-     *
-     * @return array
-     *
+     * @return array{header: mixed, payload: mixed, signature: string}
      * @throws TokenException
      */
-
     public function decode(string $jwt, bool $validate = true): array
     {
 
+        $elements = $this->_tokenToArray($jwt);
+
         if (true === $validate) {
-
-            $this->validateSignature($jwt);
-
-            $this->validateClaims($jwt);
-
+            $this->checkSignature($elements);
         }
 
-        $jwt = $this->_tokenToArray($jwt);
+        $payload = json_decode($this->_base64UrlDecode($elements['payload']), true);
+
+        if (true === $validate) {
+            $this->checkClaims($payload);
+        }
 
         return [
-            'header' => json_decode($this->_base64UrlDecode($jwt['header']), true),
-            'payload' => json_decode($this->_base64UrlDecode($jwt['payload']), true),
-            'signature' => $jwt['signature']
+            'header' => json_decode($this->_base64UrlDecode($elements['header']), true),
+            'payload' => $payload,
+            'signature' => $elements['signature']
         ];
 
     }
@@ -418,67 +452,26 @@ class Jwt
      * Validate signature.
      *
      * @param string $jwt
-     *
      * @return self
-     *
      * @throws TokenException
      */
-
     public function validateSignature(string $jwt): self
     {
-
-        $jwt = $this->_tokenToArray($jwt);
-
-        if ($jwt['signature'] != $this->_base64UrlEncode($this->_sign($jwt['header'] . '.' . $jwt['payload']))) {
-            throw new TokenException('Invalid signature');
-        }
-
+        $this->checkSignature($this->_tokenToArray($jwt));
         return $this;
-
     }
 
     /**
      * Validate the claims "iat", "nbf" and "exp", if existing.
      *
      * @param string $jwt
-     *
      * @return self
-     *
      * @throws TokenException
      */
-
     public function validateClaims(string $jwt): self
     {
-
-        $jwt = $this->_tokenToArray($jwt);
-
-        $payload = json_decode($this->_base64UrlDecode($jwt['payload']), true);
-
-        /*
-         * Allow a 10-second window for validating "iat" and "nbf"
-         * to account for time drift.
-         */
-
-        // Validate iat
-
-        if (isset($payload['iat']) && $payload['iat'] > time() + 10) {
-            throw new TokenException('Invalid iat claim');
-        }
-
-        // Validate nbf
-
-        if (isset($payload['nbf']) && $payload['nbf'] > time() + 10) {
-            throw new TokenException('Invalid nbf claim');
-        }
-
-        // Validate exp
-
-        if (isset($payload['exp']) && $payload['exp'] < time()) {
-            throw new TokenException('Invalid exp claim');
-        }
-
+        $this->checkClaims(json_decode($this->_base64UrlDecode($this->_tokenToArray($jwt)['payload']), true));
         return $this;
-
     }
 
 }
