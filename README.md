@@ -9,6 +9,7 @@ Support for additional algorithms is planned for future versions.
 - [Author](#author)
 - [Requirements](#requirements)
 - [Installation](#installation)
+- [Tests](#tests)
 - [Usage](#usage)
 
 ## License
@@ -24,13 +25,21 @@ This project is open source and available under the [MIT License](LICENSE).
 
 ## Requirements
 
-* PHP `^8.0` (Tested up to `8.4`)
-* JSON PHP extension
+- PHP `^8.0` (Tested up to `8.5`)
+- JSON PHP extension
 
 ## Installation
 
-```
+```shell
 composer require bayfrontmedia/php-jwt
+```
+
+## Tests
+
+```shell
+composer install
+composer test
+composer analyse
 ```
 
 ## Usage
@@ -40,7 +49,10 @@ The same secret used to encode the JWT must also be used when decoding in order 
 
 A cryptographically secure secret can be generated using the static `createSecret()` method, if needed.
 
-```
+**NOTE:** Values set to the header and payload persist on the instance, and are included in each token it encodes.
+When reusing an instance (for example, in long-running processes), use [clearPayload](#clearpayload) between tokens.
+
+```php
 use Bayfront\JWT\Jwt;
 
 $secret = Jwt::createSecret(); // Be sure to save the secret to be used to decode the JWT
@@ -57,6 +69,7 @@ $jwt = new Jwt($secret);
 - [getPayload](#getpayload)
 - [setPayload](#setpayload)
 - [removePayload](#removepayload)
+- [clearPayload](#clearpayload)
 - [aud](#aud)
 - [exp](#exp)
 - [iat](#iat)
@@ -77,11 +90,13 @@ $jwt = new Jwt($secret);
 
 Create a cryptographically secure secret of random bytes.
 
+The returned secret is hex-encoded, so it is twice as long as `$characters`.
+
 **NOTE:** Secrets are meant to be stored, as the same secret used to encode a JWT must be used to decode it.
 
 **Parameters:**
 
-- `$characters = 32` (int): Number of characters
+- `$characters = 32` (int): Number of random bytes (must be greater than `0`)
 
 **Returns:**
 
@@ -90,10 +105,11 @@ Create a cryptographically secure secret of random bytes.
 **Throws:**
 
 - `Exception`
+- `ValueError` (if `$characters` is less than `1`)
 
 **Example:**
 
-```
+```php
 use Bayfront\JWT\Jwt;
 
 try {
@@ -123,7 +139,7 @@ Returns current header array.
 
 **Example:**
 
-```
+```php
 print_r($jwt->getHeader());
 ```
 
@@ -145,7 +161,7 @@ Set custom value(s) to the current header array.
 
 **Example:**
 
-```
+```php
 $header = [
     'cty' => 'custom-content-type;v=1'
 ];
@@ -171,7 +187,7 @@ Remove header key, if existing.
 
 **Example:**
 
-```
+```php
 $jwt->removeHeader('cty');
 ```
 
@@ -193,7 +209,7 @@ Returns current payload array.
 
 **Example:**
 
-```
+```php
 print_r($jwt->getPayload());
 ```
 
@@ -215,7 +231,7 @@ Set custom value(s) to the current payload array.
 
 **Example:**
 
-```
+```php
 $payload = [
     'user_id' => 10
 ];
@@ -241,8 +257,30 @@ Remove payload key, if existing.
 
 **Example:**
 
-```
+```php
 $jwt->removePayload('user_id');
+```
+
+<hr />
+
+### clearPayload
+
+**Description:**
+
+Remove all keys from the current payload array.
+
+**Parameters:**
+
+- None
+
+**Returns:**
+
+- (self)
+
+**Example:**
+
+```php
+$jwt->clearPayload();
 ```
 
 <hr />
@@ -375,7 +413,7 @@ Encode and return a signed JWT.
 
 **Example:**
 
-```
+```php
 $now = time();
 
 $token = $jwt->iss('API key whose secret signs the token')
@@ -401,6 +439,8 @@ The returned array will contain the keys `header`, `payload` and `signature`.
 
 If `$validate = true`, the signature and claims will also be validated.
 
+A leading `Bearer ` (case-insensitive) and surrounding whitespace are removed from `$jwt`.
+
 **Parameters:**
 
 - `$jwt` (string): The JWT itself or the entire `Authorization` header can be used
@@ -416,7 +456,7 @@ If `$validate = true`, the signature and claims will also be validated.
 
 **Example:**
 
-```
+```php
 try {
 
     $decoded = $jwt->decode('encoded.jwt');
@@ -448,7 +488,7 @@ Validate signature.
 
 **Example:**
 
-```
+```php
 try {
 
     $decoded = $jwt->validateSignature('encoded.jwt')->decode('encoded.jwt', false);
@@ -464,7 +504,11 @@ try {
 
 **Description:**
 
-Validate the claims "iat", "nbf" and "exp", if existing.
+Validate the claims `iat`, `nbf` and `exp`, if existing.
+
+Each claim must be a number (or numeric string). 
+The `iat` and `nbf` claims allow 10 seconds of leeway to account for time drift. 
+A token is expired from the second of its `exp` claim onward.
 
 **Parameters:**
 
@@ -480,7 +524,7 @@ Validate the claims "iat", "nbf" and "exp", if existing.
 
 **Example:**
 
-```
+```php
 try {
 
     $decoded = $jwt->validateClaims('encoded.jwt')->decode('encoded.jwt', false);

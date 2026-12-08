@@ -12,6 +12,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Fixed` for any bug fixes.
 - `Security` in case of vulnerabilities
 
+## [2.1.0] - 2026.12.08
+
+### Added
+
+- Added `clearPayload` method.
+- Added PHPUnit tests, PHPStan analysis and a GitHub Actions workflow.
+- Tested up to PHP v8.5.
+
+### Changed
+
+- Tokens are parsed once per `decode` call.
+- A leading `Bearer ` is removed case-insensitively, and surrounding whitespace is removed from tokens.
+- Invalid UTF-8 characters in the header or payload are substituted when encoding.
+
+### Fixed
+
+- Fixed `encode` signing an empty payload when the payload contained invalid UTF-8.
+- Fixed `removeHeader` and `removePayload` not removing keys with `null` values.
+- Fixed tokens being accepted at the exact second of their `exp` claim.
+- Fixed `createSecret` documentation, as `$characters` is the number of random bytes.
+
+### Security
+
+- Signatures are compared in constant time using `hash_equals`.
+- Non-numeric `iat`, `nbf` and `exp` claims are invalid. Previously, non-numeric `exp` claims never expired.
+
 ## [2.0.1] - 2024.12.23
 
 ### Added
